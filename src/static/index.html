@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>4% 定投策略跟踪系统</title>
+  <link rel="stylesheet" href="__BASE_PREFIX__/style.css?v=20261229_3">
+</head>
+<body>
+  <!-- 登录遮罩 -->
+  <div id="loginOverlay" class="login-overlay" style="display:none;">
+    <div class="login-box">
+      <div class="login-title">📈 4% 定投策略跟踪系统</div>
+      <div class="login-sub">估值 ≤50% 分批买 · 跌 4% 加 1 份 · >80% 分批止盈<br>每个交易日自动检查，满足条件才推送</div>
+      <div class="form-item mb12">
+        <label>访问密码</label>
+        <input type="password" id="loginPassword" class="input" placeholder="请输入访问密码" autocomplete="current-password">
+      </div>
+      <button id="loginBtn" class="btn btn-primary" style="width:100%;justify-content:center;padding:10px;">登 录</button>
+      <div id="loginError" class="small mt8" style="color:var(--red);"></div>
+    </div>
+  </div>
+
+  <!-- 顶部导航 -->
+  <div class="header">
+    <div class="header-inner">
+      <div>
+        <div class="brand-title">📈 4% 定投策略跟踪系统</div>
+        <div class="brand-sub" id="headerSub">雷牛牛强化版 · 全量宽基与行业池（互斥不重复建仓）· 服务器自动运行</div>
+      </div>
+      <div class="header-actions">
+        <button class="btn btn-dark btn-sm" id="btnRefreshSnap">🔄 刷新行情快照</button>
+        <button class="btn btn-dark btn-sm" id="btnRunCheck">⚡ 立即正式检查</button>
+        <button class="btn btn-dark btn-sm" id="btnLogout">退出</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="dash">仪表盘</button>
+    <button class="tab-btn" data-tab="pool">标的池管理</button>
+    <button class="tab-btn" data-tab="trades">成交流水与对账</button>
+    <button class="tab-btn" data-tab="settings">策略与推送设置</button>
+  </div>
+
+  <div class="main">
+    <!-- 仪表盘 -->
+    <div id="tab-dash" class="tab-pane active">
+      <div id="snapshotMeta" class="small muted mb12"></div>
+      <div class="stat-grid" id="statGrid"></div>
+
+      <div class="card" id="pendingCard">
+        <div class="card-head">
+          <div class="card-title">🔔 待处理买卖信号（点击确认后自动记账与跟踪）</div>
+          <div class="toolbar">
+            <button class="btn btn-sm" id="btnPushPending">推送当前待办到微信</button>
+            <button class="btn btn-sm" id="btnSettle">回填已公布净值</button>
+          </div>
+        </div>
+        <div class="card-body" id="pendingBody"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">📋 全部标的估值分位与互斥跟踪状态</div>
+          <div class="toolbar">
+            <input class="input" id="searchInput" placeholder="搜索指数/基金/代码" style="width:180px;">
+            <select class="input" id="groupFilter"><option value="">全部赛道组</option></select>
+            <select class="input" id="statusFilter">
+              <option value="all">全部状态</option>
+              <option value="enabled">已开启提醒</option>
+              <option value="holding">当前持仓中</option>
+              <option value="buyable">估值≤买入线（便宜区）</option>
+              <option value="low20">低估区（<20%）</option>
+              <option value="high">高估区（>止盈线）</option>
+            </select>
+            <select class="input" id="sortSelect">
+              <option value="pct_asc" selected>分位从低到高（默认）</option>
+              <option value="group">按赛道组排序</option>
+              <option value="pct_desc">分位从高到低</option>
+              <option value="pnl_desc">浮盈亏从高到低</option>
+            </select>
+            <button class="btn btn-sm" id="btnExportPos">导出持仓 CSV</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>赛道组</th>
+                <th>指数 / 场外基金</th>
+                <th>估值分位（近10年）</th>
+                <th>区间</th>
+                <th>份数</th>
+                <th>持仓/浮盈亏</th>
+                <th>跟踪状态 / 距下次买点</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="fundTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 标的池管理 -->
+    <div id="tab-pool" class="tab-pane">
+      <div class="card">
+        <div class="card-body" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;align-items:center;">
+          <div>
+            <div style="font-weight:700;">标的池互斥规则说明</div>
+            <div class="small muted">同组内最多只持有 1 只标的；空仓且组内多只便宜时，只推荐「优先级数字最小（或上调靠前）」且满足条件的 1 只，避免重复建仓。修改后点击下方【保存全部标的设置】统一生效。</div>
+          </div>
+          <div class="toolbar">
+            <button class="btn btn-sm" id="btnPoolAllOn">开启全部常规组</button>
+            <button class="btn btn-primary" id="btnSavePool">💾 保存全部标的设置</button>
+          </div>
+        </div>
+      </div>
+      <div id="poolGroupsContainer"></div>
+    </div>
+
+    <!-- 成交流水与对账 -->
+    <div id="tab-trades" class="tab-pane">
+      <div class="two-col">
+        <div class="card">
+          <div class="card-head"><div class="card-title">➕ 手动补记一笔买卖</div></div>
+          <div class="card-body">
+            <div class="form-grid">
+              <div class="form-item">
+                <label>标的（对应估值指数）</label>
+                <select id="mtFund" class="input"></select>
+              </div>
+              <div class="form-item">
+                <label>方向</label>
+                <select id="mtKind" class="input"><option value="BUY">买入</option><option value="SELL">卖出</option></select>
+              </div>
+              <div class="form-item">
+                <label>金额（元，买填金额/卖可按金额）</label>
+                <input id="mtAmount" type="number" class="input" placeholder="如 1000">
+              </div>
+              <div class="form-item">
+                <label>份额（若按份额卖/买可填，优先级更高）</label>
+                <input id="mtShares" type="number" step="0.01" class="input" placeholder="留空则按金额/净值算">
+              </div>
+              <div class="form-item">
+                <label>成交净值（已知则填，立即确认；留空今晚自动回填）</label>
+                <input id="mtNav" type="number" step="0.0001" class="input" placeholder="可留空">
+              </div>
+              <div class="form-item">
+                <label>提交日期</label>
+                <input id="mtDate" type="date" class="input">
+              </div>
+              <div class="form-item">
+                <label>提交时间（15:00 前按当日净值）</label>
+                <input id="mtTime" type="time" class="input" value="14:40">
+              </div>
+              <div class="form-item">
+                <label>确认净值日（可自动推算，特殊情形手动指定）</label>
+                <input id="mtConfirmDate" type="date" class="input" placeholder="默认按规则推算">
+              </div>
+            </div>
+            <div class="mt8 hint">注：止盈卖出若勾选了下面选项会推进止盈批次。</div>
+            <label class="small"><input type="checkbox" id="mtAdvanceTp"> 本次卖出属于分批止盈（推进止盈批数）</label>
+            <div class="mt8"><button class="btn btn-primary" id="btnManualTrade">提交记账</button></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div class="card-title">⚖️ 按天天基金实际持仓校准</div></div>
+          <div class="card-body">
+            <p class="small muted">忘记报某笔成交或份额对不上时，打开天天基金 App → 持仓详情，把「持有份额」和「持有成本价」填在这里，一键对齐真实账户（已用份数可手动指定，默认不变）。</p>
+            <div class="form-grid">
+              <div class="form-item">
+                <label>标的</label>
+                <select id="calFund" class="input"></select>
+              </div>
+              <div class="form-item">
+                <label>天天基金持有份额</label>
+                <input id="calShares" type="number" step="0.01" class="input" placeholder="如 6500.25">
+              </div>
+              <div class="form-item">
+                <label>天天基金持有成本价</label>
+                <input id="calCost" type="number" step="0.0001" class="input" placeholder="如 1.2345">
+              </div>
+              <div class="form-item">
+                <label>已用份数（留空自动：空仓设1份/有仓保持）</label>
+                <input id="calTranches" type="number" class="input" placeholder="如 3">
+              </div>
+            </div>
+            <div class="mt8"><button class="btn btn-primary" id="btnCalibrate">校准持仓</button></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">🧾 成交与校准流水</div>
+          <div class="toolbar">
+            <button class="btn btn-sm" id="btnExportTrades">导出流水 CSV</button>
+            <button class="btn btn-sm" id="btnRefreshTrades">刷新</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>序号</th><th>记录时间</th><th>类型</th><th>标的 / 基金</th><th>金额</th><th>份额</th><th>净值</th><th>状态</th><th>确认净值日</th><th>备注</th><th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="tradeTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 策略与推送设置 -->
+    <div id="tab-settings" class="tab-pane">
+      <div class="two-col">
+        <div class="card">
+          <div class="card-head"><div class="card-title">⚙️ 全局策略参数</div></div>
+          <div class="card-body">
+            <div class="form-grid">
+              <div class="form-item">
+                <label>每日检查时间（交易日）</label>
+                <input id="cfgTime" type="time" class="input">
+                <div class="hint">默认 14:30（周六周日和 A股节假日休市不检查；保存后自动同步服务器 crontab）</div>
+              </div>
+              <div class="form-item">
+                <label>默认每次买入金额（元/份）</label>
+                <input id="cfgAmount" type="number" class="input">
+              </div>
+              <div class="form-item">
+                <label>默认最大份数（单标的上限）</label>
+                <input id="cfgMaxTranches" type="number" class="input">
+              </div>
+              <div class="form-item">
+                <label>加仓跌幅阈值（%）</label>
+                <input id="cfgDropPct" type="number" step="0.5" class="input">
+                <div class="hint">默认 4%，相对上次确认买入净值锚点计算</div>
+              </div>
+              <div class="form-item">
+                <label>买入估值上限分位（%）</label>
+                <input id="cfgBuyMax" type="number" step="1" class="input">
+                <div class="hint">默认 50（雷牛牛：最差保证在灰线 50% 以下买）</div>
+              </div>
+              <div class="form-item">
+                <label>止盈红线分位（%）</label>
+                <input id="cfgTpPct" type="number" step="1" class="input">
+                <div class="hint">默认 80（突破红线启动 3 批分批止盈）</div>
+              </div>
+            </div>
+            <div class="mt8">
+              <label class="small" style="display:block;margin-bottom:6px;"><input type="checkbox" id="cfgRepeat"> 未确认的同一信号，每天检查仍满足时重复推送微信（默认不勾选：避免漏看一天被连催）</label>
+              <label class="small" style="display:block;"><input type="checkbox" id="cfgPushEnabled"> 开启 PushPlus 微信推送（只有达到买卖条件才推送，无信号绝不打扰）</label>
+            </div>
+            <div class="mt8"><button class="btn btn-primary" id="btnSaveGlobalCfg">保存全局参数</button></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="card-head"><div class="card-title">📲 微信推送设置与测试</div></div>
+            <div class="card-body">
+              <p class="small muted">当前推送渠道：PushPlus（推送到你的微信公众号「PushPlus 推送加」）。达到买入/止盈条件时自动推送；消息内附本系统网页链接，点链接即可一键确认。</p>
+              <div class="toolbar mt8">
+                <button class="btn btn-primary" id="btnTestPush">发送测试消息到微信</button>
+                <button class="btn" id="btnPushPending2">推送当前待办到微信</button>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div class="card-title">🔐 修改 Web 登录密码</div></div>
+            <div class="card-body">
+              <div class="form-item mb8">
+                <label>当前密码</label>
+                <input id="oldPw" type="password" class="input" style="width:100%;" autocomplete="current-password">
+              </div>
+              <div class="form-item mb8">
+                <label>新密码（至少 8 位）</label>
+                <input id="newPw" type="password" class="input" style="width:100%;" autocomplete="new-password">
+              </div>
+              <button class="btn btn-primary" id="btnChangePw">修改密码</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 通用弹窗 -->
+  <div id="modalMask" class="modal-mask">
+    <div class="modal">
+      <div class="modal-head">
+        <div class="modal-title" id="modalTitle">详情</div>
+        <button class="btn btn-sm" id="modalClose">关闭 ✕</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script src="__BASE_PREFIX__/app.js?v=20261229_3"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+services:
+  fund-dingtou:
+    build: .
+    container_name: fund-dingtou
+    restart: unless-stopped
+    ports:
+      - "18080:18080"
+    environment:
+      # 在宿主机环境变量或同目录 .env 文件中配置（.env 已加入 .gitignore，切勿提交）
+      # 通过环境变量配置后，即使容器重建密码与推送 token 也保持一致
+      PUSHPLUS_TOKEN: ${PUSHPLUS_TOKEN:-}
+      FUND_ADMIN_PASSWORD: ${FUND_ADMIN_PASSWORD:-}
+      TZ: Asia/Shanghai
+    volumes:
+      # 持久化账本、成交流水、估值缓存与历史快照（无需重建重录）
+      - ./data:/app/data
+      # 挂载标的池与策略参数配置，方便宿主机直接修改
+      - ./config.json:/app/config.json

@@ -1,0 +1,14 @@
+.git
+.gitignore
+.local
+data
+logs
+reports
+scripts
+tests
+deploy_remote.py
+__pycache__
+*.pyc
+*.bat
+*.sh
+*.md
